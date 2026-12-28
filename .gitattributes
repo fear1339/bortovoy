@@ -4,3 +4,4 @@ gradlew.bat text eol=crlf
 *.jar binary
 *.png binary
 *.jpg binary
+*.onnx binary

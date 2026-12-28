@@ -15,4 +15,5 @@ local.properties
 keypass*
 *.log
 node_modules/
+__pycache__/
 Garage-3D.html

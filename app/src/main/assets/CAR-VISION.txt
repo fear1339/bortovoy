@@ -1,0 +1,11 @@
+Automatic car part fitting in Bortovoy 1.4
+car-parts.onnx is a modified export of azizziy/car-parts-rfdetr-seg-small.
+https://huggingface.co/azizziy/car-parts-rfdetr-seg-small
+Original checkpoint SHA-256 e795265547550bd74fa499ece96f83dd3ef4c6b9d7eca1829e86ebc354e0f663
+RF-DETR Seg Small, Roboflow, Inc. Apache License 2.0, see RF-DETR-LICENSE.txt.
+Training images from Humans in the Loop, Car Parts and Car Damages (CC0 1.0).
+Converted from RF-DETR 1.14.0 to ONNX opset 17 for a single RGB image at
+384 x 384. Large weight matrices use per-channel int8 storage, with
+DequantizeLinear nodes for floating-point evaluation. No retraining.
+ONNX Runtime Android 1.24.3, Microsoft Corporation, MIT.
+See ORT-LICENSE.txt and ORT-ThirdPartyNotices.txt.

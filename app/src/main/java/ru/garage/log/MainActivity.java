@@ -26,6 +26,7 @@ public final class MainActivity extends Activity {
     private static final String JPEG_PREFIX = "data:image/jpeg;base64,";
     private static final Object PHOTO_LOCK = new Object();
     private WebView web;
+    private CarVision vision;
     private ValueCallback<Uri[]> pending;
     private boolean pickMultiple;
     private final AtomicReference<byte[]> export = new AtomicReference<>();
@@ -205,11 +206,14 @@ public final class MainActivity extends Activity {
         // Only the bundled index may be a top-level document. Its CSP disallows frames.
         web.addJavascriptInterface(new GarageStore(getNoBackupFilesDir()),"GarageStore");
         web.addJavascriptInterface(new PhotoStore(),"PhotoStore");
+        vision = new CarVision(web);
+        web.addJavascriptInterface(vision,"CarVision");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
                 if (!APP_PAGE.equals(url)) {
                     w.removeJavascriptInterface("GarageStore");
                     w.removeJavascriptInterface("PhotoStore");
+                    w.removeJavascriptInterface("CarVision");
                     w.stopLoading();
                 }
             }
@@ -230,7 +234,7 @@ public final class MainActivity extends Activity {
                         if (path.matches("vin/[A-HJ-NPR-Z0-9]{17}"))
                             return decode(path.substring(4));
                         if ("release".equals(path) && "GET".equals(r.getMethod())) return release();
-                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer|editor|part-art)\\.js|(style|updates|editor)\\.css"
+                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer|editor|part-art|autofit)\\.js|(style|updates|editor)\\.css"
                                 + "|(garage|parts|(polo|kia)(-(stock|gt|rs|cabin))?)\\.png|(polo|kia)\\.jpg")) {
                             String mime = path.endsWith("jpg") ? "image/jpeg" : path.endsWith("png") ? "image/png" :
                                 path.endsWith("js") ? "application/javascript" :
@@ -389,6 +393,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (pending!=null) pending.onReceiveValue(null);
+        vision.close();
         web.destroy();
         super.onDestroy();
     }

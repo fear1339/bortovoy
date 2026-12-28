@@ -13,7 +13,7 @@ const {chromium}=require('playwright-core');
  if(file.startsWith('vin/'))return route.fulfill({json:{Results:[file.endsWith('353')?{Make:'TEST',ErrorCode:'1'}:{Make:'HONDA',Model:'Accord',ModelYear:'2003',ErrorCode:'0'}]}});
  if(file==='release')return route.fulfill({json:{current:'1.2',latest:'1.3'}});
  if(!/^(polo|kia)-(stock|gt|rs|cabin)\.png$/.test(file)&&
-    !['index.html','garage.png','parts.png','style.css','updates.css','updates.js','app.js','three.min.js','viewer.js','models.js','cabin.js','polo.jpg','kia.jpg','polo.png','kia.png','editor.js','editor.css','part-art.js'].includes(file))return route.abort();
+    !['index.html','garage.png','parts.png','style.css','updates.css','updates.js','app.js','three.min.js','viewer.js','models.js','cabin.js','polo.jpg','kia.jpg','polo.png','kia.png','editor.js','autofit.js','editor.css','part-art.js'].includes(file))return route.abort();
  return route.fulfill({path:path.join(__dirname,'app/src/main/assets',file)});
  });
  await page.goto('https://garage.invalid/index.html');

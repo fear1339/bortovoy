@@ -10,6 +10,9 @@
 .ed-gallery button{flex:none;width:80px;text-align:center;border-radius:13px;padding:4px;color:#b8c2c3;font-size:12px;background:#1a2022;border:1px solid #ffffff0f}
 .ed-gallery span{height:44px;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#101516;margin-bottom:4px}
 .ed-gallery img{width:100%;height:100%;object-fit:cover;min-height:0}
+.ed-gallery [data-fit] span{position:relative}
+.ed-gallery [data-fit=done] span:after,.ed-gallery [data-fit=warning] span:after{content:"✓";position:absolute;bottom:2px;right:2px;background:var(--acid);color:#15200a;width:17px;border-radius:50%;line-height:17px;box-shadow:0 1px 5px #0008}
+.ed-gallery [data-fit=warning] span:after{content:"!";background:#ffcb88}
 #editor .ed-gallery.is-empty{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:19px 0 12px}
 .is-empty button{width:auto;padding:7px 3px;border:1px dashed #495254;background:#141a1c}
 .is-empty span{color:var(--acid);background:transparent;height:37px}
@@ -17,6 +20,19 @@
 .ed-empty{margin-bottom:5px}
 .ed-info{padding-top:12px;border-top:1px solid #ffffff18;font-size:13px;color:#d4dfd6}
 .ed-album>.between{padding:0 1px 5px}
+.ed-fit{padding:14px 0;border-bottom:1px solid var(--stroke)}
+.ed-empty .ed-fit{padding:0;border-bottom:none}
+.ed-fit strong{display:flex;align-items:center;gap:8px}
+.ed-fit strong svg{color:var(--acid)}
+.ed-fit-result{margin:5px 0 0}
+.ed-fit-result[data-fit=warning]{color:#ffcb88}
+.ed-look{display:grid;grid-template-columns:.75fr 1fr 1.15fr;gap:7px;margin:9px 0 12px}
+.ed-look label{min-width:0;margin:0;font-size:13px}
+.ed-look select{margin-top:4px;padding:8px 3px 8px 8px;min-height:43px;background:var(--panel2);border-color:#ffffff12;font-size:14px;font-weight:600}
+.ed-fit .primary{padding:11px 6px}
+.ed-fit-progress{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:10px;white-space:nowrap;pointer-events:none;background:#242d2e;border:1px solid #ffffff20;box-shadow:0 3px 15px #0006;padding:13px 18px;font-size:14px;border-radius:15px}
+.ed-fit-progress:before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #ffffff40;border-top-color:var(--acid);animation:ed-fit-spin .8s linear infinite}
+@keyframes ed-fit-spin{to{transform:rotate(360deg)}}
 .ed-direction{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .ed-direction select,.ed-direction button{flex:1;background:#1a2224;border:1px solid #ffffff13;color:#e0e6e5;text-align:center;font-size:14px;padding:8px;margin:0;min-height:42px}
 .ed-direction button{border-radius:12px}
@@ -57,8 +73,9 @@ body.fitting-open [role=status]{z-index:11}
 .ed-open .ed-album,.ed-open .quick-return{display:none}
 .ed-open .ed-board{margin-top:0}
 .ed-open .ed-area canvas{width:min(100%,calc(55vh * var(--photo-ratio)))}
-.ed-open .ed-tools,.ed-open .ed-settings,.ed-open .ed-storage{max-width:660px;margin-inline:auto}
+.ed-open .ed-tools,.ed-open .ed-fit,.ed-open .ed-settings,.ed-open .ed-storage{max-width:660px;margin-inline:auto}
 @media(max-width:355px){
+ .ed-look{gap:4px;grid-template-columns:.65fr 1fr 1.16fr}.ed-look select{font-size:13px;padding-left:4px}
  .ed-board{margin-inline:-10px}.ed-open .ed-board{margin-inline:-17px}
  .ed-bar{padding-inline:7px;gap:4px}.ed-bar button{font-size:12px;padding:6px 7px}
  .ed-parts button{font-size:12px}.ed-range{gap:4px}.ed-config button{font-size:12px}
@@ -66,9 +83,9 @@ body.fitting-open [role=status]{z-index:11}
 @media(orientation:landscape) and (max-height:570px){
  .ed-board{position:relative}
  #editor.ed-open{display:grid;grid-template-columns:58% 42%;gap:0;align-items:start;padding:0}
- .ed-open .ed-board{margin:0;position:sticky;top:0;grid-column:1;grid-row:1/5}
+ .ed-open .ed-board{margin:0;position:sticky;top:0;grid-column:1;grid-row:1/6}
  .ed-open .ed-area canvas{width:min(100%,calc((100vh - 60px) * var(--photo-ratio)))}
- .ed-open .ed-settings,.ed-open .ed-tools,.ed-open .ed-storage{min-width:0;grid-column:2;padding-inline:12px;width:100%}
+ .ed-open .ed-settings,.ed-open .ed-fit,.ed-open .ed-tools,.ed-open .ed-storage{min-width:0;grid-column:2;padding-inline:12px;width:100%}
  .ed-open .ed-parts{grid-template-columns:repeat(2,minmax(0,1fr))}
  .ed-open .ed-bar{padding-inline:6px;gap:3px}
  .ed-open .ed-bar button{padding-inline:6px}

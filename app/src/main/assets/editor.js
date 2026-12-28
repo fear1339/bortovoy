@@ -83,7 +83,7 @@
    }
    return doc.facing<0?flip(q):q
  }
- function paintTexture(layer,custom){
+ function paintTexture(layer,custom,level){
    let c;
    if(layer.kind==='custom'){
      c=canvas(custom.naturalWidth,custom.naturalHeight);
@@ -91,7 +91,14 @@
    }else{
      const size=layer.kind==='spoiler'&&layer.style?[1260,252]:transforms[layer.kind];
      c=canvas(...size);
-     PartArt.draw(c.getContext('2d'),layer.kind,layer.style,layer.finish,c.width,c.height)
+     PartArt.draw(c.getContext('2d'),layer.kind,layer.style,layer.finish,c.width,c.height,layer)
+   }
+   // Downsample before projection to keep thin spokes and reflections smooth.
+   if(level>1){
+     const small=canvas(Math.round(c.width/level),Math.round(c.height/level));
+     const ctx=small.getContext('2d');ctx.imageSmoothingQuality='high';
+     ctx.drawImage(c,0,0,small.width,small.height);
+     c.width=c.height=1;c=small
    }
    const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height);
    c.width=c.height=1;
@@ -112,7 +119,9 @@
    const minX=Math.max(0,Math.floor(Math.min(...q.map(p=>p.x))));
    const minY=Math.max(0,Math.floor(Math.min(...q.map(p=>p.y))));
    const width=Math.min(ctx.canvas.width,Math.ceil(Math.max(...q.map(p=>p.x))))-minX;
-   const height=Math.min(ctx.canvas.height,Math.ceil(Math.max(...q.map(p=>p.y))))-minY;
+   const bow=layer.bow||0;
+   const extension=bow*Math.max(q[3].y-q[0].y,q[2].y-q[1].y)*1.25;
+   const height=Math.min(ctx.canvas.height,Math.ceil(Math.max(...q.map(p=>p.y))+extension))-minY;
    if(width<1||height<1)return;
    const [a,b,c,d,e,f,g,j,k]=inverse(q);
    const patch=canvas(width,height),dest=patch.getContext('2d');
@@ -124,7 +133,15 @@
      for(let col=0;col<width;col++,i+=4){
        const x=col+minX+.5,r=1/(g*x+j*y+k);
        let U=(a*x+b*y+c)*r,V=(d*x+e*y+f)*r;
+       if(bow)V-=4*bow*U*(1-U);
        if(U<0||V<0||U>=1||V>=1)continue;
+       let opacity=1;
+       if(layer.clip){
+         const v=V*(layer.clip.length-1),index=v|0;
+         const cut=layer.clip[index]+(layer.clip[index+1]-layer.clip[index])*(v-index);
+         opacity=clamp(((layer.clipRight?1-U:U)-cut)*width+.5,0,1);
+         if(!opacity)continue
+       }
        if(layer.mirror)U=1-U;
        const sx=U*(w-1),sy=V*(h-1),ix=sx|0,iy=sy|0;
        const px=(iy*w+ix)*4,py=px+w*4;
@@ -132,7 +149,7 @@
        const l=(1-dx)*(1-dy),m=dx*(1-dy),n=(1-dx)*dy,o=dx*dy;
        for(let channel=0;channel<4;channel++){
          const p=px+channel,z=py+channel;
-         bytes[i+channel]=(data[p]*l+data[p+4]*m+data[z]*n+data[z+4]*o)*(channel===3?1:light);
+         bytes[i+channel]=(data[p]*l+data[p+4]*m+data[z]*n+data[z+4]*o)*(channel===3?opacity:light);
        }
      }
    }
@@ -143,7 +160,10 @@
    patch.width=patch.height=1
  }
  const cache=new Map(), thumbs=new Map(), recent=new Map();
- function metadata(doc){return {view:doc.view,thumb:doc.thumb}}
+ function metadata(doc){
+   const fit=doc.fit?.note?'warning':doc.layers.some(l=>l.auto)?'done':'manual';
+   return {view:doc.view,thumb:doc.thumb,fit}
+ }
  function read(profile,slot){
    const raw=storage.read(profile,slot);
    if(raw==='')return null;
@@ -163,6 +183,7 @@
  const mark=(a,b)=>'aria-pressed="'+(a===b)+'"';
  const strip=(attr,items,sel)=>items.map((s,i)=>`<button data-${attr}="${i}" ${mark(i,sel)}>${s}</button>`).join('');
  const panelIcons={
+   fit:'M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M2 12h20M6 12l2-4h8l2 4M7 16h10',
    album:'M5 5h14a2 2 0 0 1 2 2v12H3V7a2 2 0 0 1 2-2ZM3 17l5-5 4 4 5-6 4 5M8 9h.1',
    more:'M12 5v14M5 12h14',undo:'M9 5l-6 6 6 6M4 11h10q6 0 6 7',
    save:'M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6',expand:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',
@@ -176,18 +197,21 @@
  function mount(root,profile,message){
    let active=true,loading=false,doc=null,base=null,picked=-1,original=false,big=false,zoom=1;
    let pan={x:0,y:0},drag=null,history=[],before=null,partImages=new Map(),frame=0;
+   const auto=window.AutoFit?.available?.()===true,issues=new Map();
+   let look={kit:0,rim:1,spoiler:0},progress=null;
    let slot=recent.get(profile);
    const get=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
    const exists=s=>storage.has(profile,s);
    const filled=()=>slots.filter(exists);
    const free=()=>slots.filter(s=>!exists(s));
    const focused=()=>doc?.layers[picked];
-   const layerState=()=>({layers:doc.layers.map(l=>({...l,q:l.q.map(p=>({...p}))})),facing:doc.facing,view:doc.view,picked});
-   const restore=s=>{doc.layers=s.layers;doc.facing=s.facing;doc.view=s.view;picked=s.picked};
-   function save(old,remember=true){
+   const layerState=()=>({layers:doc.layers.map(l=>({...l,q:l.q.map(p=>({...p}))})),facing:doc.facing,view:doc.view,fit:doc.fit,picked});
+   const restore=s=>{doc.layers=s.layers;doc.facing=s.facing;doc.view=s.view;doc.fit=s.fit;picked=s.picked};
+   const remember=old=>{history.push(old);if(history.length>14)history.shift()};
+   function save(old,record=true){
      try{
        write(profile,slot,doc);
-       if(remember){history.push(old);if(history.length>14)history.shift()}
+       if(record)remember(old);
        const btn=get('[data-ed=undo]');if(btn)btn.disabled=!history.length;
        return true
      }catch(err){
@@ -206,18 +230,37 @@
    function setBusy(b){
      loading=b;
      root.setAttribute('aria-busy',String(b));
-     root.inert=b
+     root.inert=b;
+     if(!b&&progress){
+       progress.remove();progress=null;
+       document.querySelector('main').inert=false;
+       document.querySelector('nav').inert=big
+     }
+   }
+   function showProgress(index,total){
+     if(!progress){
+       document.querySelector('main').inert=true;
+       document.querySelector('nav').inert=true;
+       progress=document.createElement('div');
+       progress.className='ed-fit-progress';
+       progress.setAttribute('aria-live','polite');
+       document.body.append(progress)
+     }
+     progress.textContent='Автопримерка · Фото '+index+' из '+total
    }
    function destroy(){
      stopGesture();
      if(!active)return;
      active=false;cancelAnimationFrame(frame);
+     if(progress)document.querySelector('main').inert=false;
+     progress?.remove();
      document.body.classList.remove('fitting-open');
      document.querySelector('nav').inert=false;
      observer.disconnect();cache.clear();partImages.clear();
      root.onclick=root.onchange=root.oninput=null
    }
    function back(){
+     if(loading)return true;
      if(big){toggleSize();return true}
      if(original){original=false;refresh();return true}
      if(picked>=0){picked=-1;refresh();return true}
@@ -229,9 +272,11 @@
      return `<div class="ed-gallery ${first?'is-empty':''}">${slots.map((s,i)=>{
        const meta=thumbs.get(key(profile,s)),has=exists(s);
        const src=meta?.thumb;
-       return `<button data-slot="${s}" ${mark(s,slot)} aria-label="Фото ${i+1}, ${label(meta?.view||s)}">
+       const caption=auto&&!has?'Добавить':label(meta?.view||s);
+       const status=auto&&has?'data-fit="'+fitStatus(s)+'"':'';
+       return `<button data-slot="${s}" ${mark(s,slot)} ${status} aria-label="Фото ${i+1}, ${caption}">
          <span>${has&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src)?'<img alt="" src="'+src+'">':has?'!':svg('more')}</span>
-         ${label(meta?.view||s)}</button>`
+         ${caption}</button>`
      }).join('')}</div>`
    }
    function inputs(){
@@ -239,7 +284,40 @@
        <input type="file" id="replacePhoto" accept="image/jpeg,image/png,image/webp" hidden>
        <input type="file" id="partFile" accept="image/png,image/webp,image/jpeg" hidden>`
    }
+   const hasLook=()=>Object.values(look).some(v=>v!=null);
+   const fitStatus=s=>issues.has(s)?'warning':thumbs.get(key(profile,s))?.fit||'manual';
+   const fitButton=()=>hasLook()?'Примерить на все фото':'Снять автотюнинг со всех фото';
+   function fitPanel(){
+     const select=(k,title,options)=>`<label>${title}<select data-fit-part="${k}" id="fit${k[0].toUpperCase()+k.slice(1)}">
+       ${options.map((name,i)=>`<option value="${i}" ${look[k]===i?'selected':''}>${name}</option>`).join('')}
+       <option value="" ${look[k]==null?'selected':''}>Нет</option></select></label>`;
+     return `<div class="ed-fit">
+       <strong>${svg('fit')}Автопримерка</strong>
+       ${doc?'<small class="ed-fit-result" aria-live="polite"></small>':
+         '<p>Загрузите до 6 фото в любом порядке. Нейросеть определит ракурс машины и подгонит видимые детали.</p>'}
+       <div class="ed-look">${select('kit','Обвес',['GT','RS'])}${select('rim','Диски',['Спицы','Турбина','Сетка'])}${select('spoiler','Спойлер',['Лип','Антикрыло'])}</div>
+       ${doc?`<button class="primary" data-ed="fit-all">${fitButton()}</button>`:
+         `<button class="primary" data-ed="add">${svg('album')}Выбрать фотографии</button>`}
+     </div>`
+   }
+   function showFitResult(){
+     const panel=get('.ed-fit'),result=get('.ed-fit-result'),status=fitStatus(slot);
+     panel.hidden=original||picked>=0;
+     const layers=doc.layers.filter(l=>l.auto);
+     const parts=[...new Set(layers.map(l=>l.kind==='rim'?'Диски':names[l.kind]))];
+     const note=issues.get(slot)||doc.fit?.note;
+     result.dataset.fit=status;
+     result.textContent=note||(parts.length?parts.join(' · '):hasLook()?'Автоматически подгоним видимые детали.':'Автопримерка отключена.');
+     if(doc.layers.length>layers.length)result.textContent+=(parts.length&&!note?'. ':' ')+'Ручные правки сохранятся.';
+     get('[data-slot="'+slot+'"]').dataset.fit=status
+   }
    function empty(){
+     if(auto){
+       root.innerHTML=`<div class="panel ed-empty">${fitPanel()}
+         <small>JPG, PNG или WebP до 25 МБ. Для точной примерки снимайте весь кузов с уровня фар.</small>
+         ${inputs()}</div>${quick()}`;
+       return
+     }
      root.innerHTML=`<div class="panel ed-empty">
        <div class="between"><strong>Ваш автомобиль</strong><small>0 / 6</small></div>
        <p>Добавьте несколько снимков сразу или нажмите на нужный ракурс.</p>
@@ -250,13 +328,14 @@
        ${inputs()}</div>${quick()}`
    }
    function layout(){
+     const direction=`<div class="ed-direction">
+       <select aria-label="Ракурс снимка" id="orientation">${slots.map(s=>`<option value="${s}">${label(s)}</option>`).join('')}</select>
+       <button data-ed="facing" aria-label="Поменять направление разметки автомобиля"><span></span></button>
+     </div>`;
      root.innerHTML=`<div class="ed-album"><div class="between"><strong>Мои ракурсы <small>${filled().length} / 6</small></strong>
        ${free().length?'<button data-ed="add" class="accent">＋ Добавить</button>':''}</div>
        ${gallery()}
-       <div class="ed-direction">
-         <select aria-label="Ракурс снимка" id="orientation">${slots.map(s=>`<option value="${s}">${label(s)}</option>`).join('')}</select>
-         <button data-ed="facing" aria-label="Поменять направление разметки автомобиля"><span></span></button>
-       </div></div>
+       ${auto?'':direction}</div>
        <div class="ed-board">
        <div class="ed-bar">
          <button data-ed="undo" aria-label="Отменить действие" ${history.length?'':'disabled'}>${svg('undo')}</button>
@@ -267,12 +346,13 @@
        </div>
        <div class="ed-area"><canvas aria-label="Фото для примерки. Перетащите деталь или её углы."></canvas></div>
        </div>
-       <div class="ed-tools"></div>
+       ${auto?fitPanel():''}<div class="ed-tools"></div>
        <details class="ed-settings"><summary>Управление фото</summary>
-         <small>Сверху выберите ракурс для новых деталей. Стрелка задаёт направление передней части автомобиля и разворачивает разметку без изменения снимка.</small>
+         <small>${auto?'Ракурс для ручной примерки.':'Сверху выберите ракурс для новых деталей.'} Стрелка задаёт направление передней части автомобиля и разворачивает разметку без изменения снимка.</small>
+         ${auto?direction:''}
          <div class="ed-duo"><button data-ed="replace">Заменить фото</button><button data-ed="delete" class="ed-red">Удалить фото</button></div>
        </details>
-       <small class="ed-storage">${window.PhotoStore?'Фото и примерки сохраняются только на устройстве в выбранной карточке.':'В демо фото доступны до перезагрузки страницы.'} Подгонка выполняется вручную.</small>
+       <small class="ed-storage">${window.PhotoStore?'Фото и примерки сохраняются только на устройстве в выбранной карточке.':'В демо фото доступны до перезагрузки страницы.'}${auto?'':' Подгонка выполняется вручную.'}</small>
        ${quick()}${inputs()}`;
      const c=get('canvas');
      c.style.aspectRatio=base.naturalWidth+'/'+base.naturalHeight;
@@ -299,7 +379,7 @@
        tools=layers.length?`<div class="ed-layers"><button data-ed="deselect" ${mark(picked,-1)}>＋ Деталь</button>${layers.map((obj,i)=>`<button data-layer="${i}" ${mark(i,picked)}>${names[obj.kind]} ${i+1}</button>`).join('')}</div>`:'';
        if(!l){
          const others=filled().filter(s=>s!==slot);
-         tools+=`<div class="between ed-sub"><strong>Добавить деталь</strong><small>${layers.length} / 10</small></div>
+         tools+=`<div class="between ed-sub"><strong>${auto?'Добавить вручную':'Добавить деталь'}</strong><small>${layers.length} / 10</small></div>
            <div class="ed-parts">${buttons}</div>
            <p class="ed-hint">Добавьте деталь и перетащите её на кузов. Для своей детали лучше выбрать PNG с прозрачным фоном.</p>
            ${others.length?`<label>Взять тюнинг с другого снимка<select id="copyFrom"><option value="">Выберите фото</option>${others.map(s=>`<option value="${s}">Фото ${slots.indexOf(s)+1} · ${label(thumbs.get(key(profile,s))?.view||s)}</option>`).join('')}</select></label>`:''}`
@@ -327,6 +407,7 @@
      const activeThumb=get('[data-slot="'+slot+'"]');
      activeThumb.lastChild.textContent=label(doc.view);
      activeThumb.setAttribute('aria-label','Фото '+(slots.indexOf(slot)+1)+', '+label(doc.view));
+     if(auto)showFitResult();
      get('[data-ed=facing] span').textContent=doc.facing<0?'Нос вправо →':'← Нос влево';
      for(const c of all('[data-art]')){
        const k=c.dataset.art,[w,h]=transforms[k],scale=Math.min(136/w,66/h);
@@ -349,11 +430,13 @@
      syncFullButton();
      root.scrollTop=0;queue()
    }
-   function texture(l){
-     const key=l.kind==='custom'?l.source:[l.kind,l.style,l.finish].join('/');
+   function texture(l,quad){
+     const span=Math.max(...quad.map((a,i)=>Math.hypot(a.x-quad[(i+1)%4].x,a.y-quad[(i+1)%4].y)));
+     const level=l.kind==='custom'?1:clamp(2**Math.floor(Math.log2(transforms[l.kind][0]/span)),1,16);
+     const key=l.kind==='custom'?l.source:[l.kind,l.style,l.finish,l.profile,l.splitter,level].join('/');
      if(!cache.has(key)){
        if(cache.size>=8)cache.delete(cache.keys().next().value);
-       cache.set(key,paintTexture(l,partImages.get(l.source)))
+       cache.set(key,paintTexture(l,partImages.get(l.source),level))
      }
      return cache.get(key)
    }
@@ -365,7 +448,10 @@
      const origin=mapPoint({x:0,y:0}),z=output?1:zoom;
      ctx.drawImage(base,origin.x,origin.y,w*z,h*z);
      if(original&&!output)return;
-     for(const layer of doc.layers)warp(ctx,texture(layer),layer.q.map(mapPoint),layer);
+     for(const layer of doc.layers){
+       const quad=layer.q.map(mapPoint);
+       warp(ctx,texture(layer,quad),quad,layer)
+     }
      if(output||!focused())return;
      const pts=focused().q.map(mapPoint),dpr=w/c.clientWidth;
      ctx.save();ctx.beginPath();
@@ -436,7 +522,12 @@
        }else{
          q=points.map((p,i)=>corner===i?{x:clamp(p.x+dx/zoom,-.15,1.15),y:clamp(p.y+dy/zoom,-.15,1.15)}:p)
        }
-       if(valid(q)){doc.layers[target].q=q;drag.changed=true}
+       if(valid(q)){
+         doc.layers[target].q=q;
+         delete doc.layers[target].auto;
+         delete doc.layers[target].clip;
+         drag.changed=true
+       }
      }
      queue()
    }
@@ -465,8 +556,9 @@
        if(!valid(q)||!q.every(p=>p.x> -2&&p.y> -2&&p.x<3&&p.y<3)){
          input.value=l[k]??(k==='scale'?100:0);return
        }
-       l.q=q;l[k]=v
+       l.q=q;l[k]=v;delete l.clip
      }else l[k]=v;
+     delete l.auto;
      input.nextElementSibling.textContent=v+(k==='angle'?'°':'%');
      queue()
    }
@@ -492,7 +584,7 @@
          const next=[stretch(a,d),stretch(b,c),c,d];
          if(valid(next))l.q=next
        }
-       l.style=style
+       l.style=style;delete l.auto
      })
    }
    async function loadParts(layers,map){
@@ -510,9 +602,11 @@
          const counts={};
          doc.layers=from.layers.map(l=>{
            const i=counts[l.kind]||0;counts[l.kind]=i+1;
-           return {...l,angle:0,scale:100,mirror:from.facing!==doc.facing?!l.mirror:l.mirror,
+           return {...l,auto:false,clip:undefined,bow:undefined,angle:0,scale:100,mirror:from.facing!==doc.facing?!l.mirror:l.mirror,
+             profile:l.kind==='spoiler'&&doc.view==='side',
              q:defaultPoints(l.kind,doc,base.naturalWidth/base.naturalHeight,i,l.style,l.ratio)}
          });
+         delete doc.fit;
          picked=-1
        });
      }finally{setBusy(false)}
@@ -536,6 +630,7 @@
        if(!value)throw Error('Файл недоступен');
        const img=await decode(value.image),map=new Map();await loadParts(value.layers,map);
        if(!active)return;
+       if(auto&&!doc&&value.fit?.look)look={...value.fit.look};
        recent.set(profile,s);slot=s;base=img;doc=value;partImages=map;cache.clear();
        original=false;picked=-1;zoom=1;pan={x:0,y:0};history=[];layout()
      }catch{
@@ -543,6 +638,66 @@
        slot=s;doc=base=null;picked=-1;
        root.innerHTML=`<div class="panel ed-empty">${gallery()}<p>Снимок не удалось прочитать. Остальные фото и журнал доступны.</p>
          <div class="ed-duo"><button data-ed="retry">Повторить</button><button class="ed-red" data-ed="delete">Удалить фото</button></div>${inputs()}</div>`
+     }finally{setBusy(false)}
+   }
+   // Keep the user's layers above the inferred parts. Match edited rims to
+   // their nearest wheel so the opposite wheel can still be fitted.
+   function mergeFit(item,detected){
+     const kept=item.layers.filter(l=>!l.auto||l.kind==='custom');
+     const blocked=new Set();
+     for(const layer of kept){
+       const p=center(layer.q);
+       let closest=null,min=Infinity;
+       for(const l of detected)if(l.kind===layer.kind){
+         const q=center(l.q),distance=Math.hypot(p.x-q.x,p.y-q.y);
+         if(distance<min){closest=l;min=distance}
+       }
+       if(closest)blocked.add(closest)
+     }
+     const additions=detected.filter(l=>!blocked.has(l));
+     const room=Math.max(0,10-kept.length);
+     const note=additions.length>room?'Не всё поместилось. На фото можно добавить до 10 деталей.':
+       blocked.size&&!additions.length?'Эти детали уже добавлены вручную.':'';
+     const layers=additions.slice(0,room).map(l=>({...l,auto:true})).concat(kept);
+     return {layers,fit:{look:{...look},note}}
+   }
+   async function fitted(item){
+     if(!hasLook())return {...item,...mergeFit(item,[])};
+     const result=await window.AutoFit.fit(item.image,{...look});
+     if(!result.layers.length&&(!result.view||result.view==='extra'))
+       throw Error(result.reason||'Не удалось распознать машину. Попробуйте другой снимок.');
+     if(!slots.includes(result.view)||![1,-1].includes(result.facing)||
+       !result.layers.every(l=>l.kind!=='custom'&&Object.hasOwn(names,l.kind)&&valid(l.q)))
+       throw Error('Не удалось определить положение деталей.');
+     const next={...item,view:result.view,facing:result.facing,...mergeFit(item,result.layers)};
+     if(!result.layers.length)next.fit.note=result.reason||'На этом ракурсе выбранные детали не видны.';
+     return next
+   }
+   async function fitAll(){
+     const targets=filled();
+     setBusy(true);
+     try{
+       let warnings=0;
+       for(const [i,s] of targets.entries()){
+         showProgress(i+1,targets.length);
+         try{
+           const value=s===slot?doc:read(profile,s);
+           if(!value)throw Error('Не удалось прочитать фото.');
+           const next=await fitted(value);
+           if(!active)return;
+           write(profile,s,next);
+           issues.delete(s);
+           if(s===slot){
+             remember(layerState());doc=next;picked=-1;original=false
+           }
+         }catch(err){
+           if(!active)return;
+           issues.set(s,err.message||'Не удалось выполнить примерку.')
+         }
+         if(fitStatus(s)==='warning')warnings++
+       }
+       layout();
+       if(warnings)message('Проверьте фото с отметкой «!» · '+warnings+' из '+targets.length)
      }finally{setBusy(false)}
    }
    let requested=null;
@@ -560,16 +715,24 @@
          if(active){partImages.set(part.image,im);add('custom',part)}
          return
        }
-       let first=null,errors='',count=0;
+       let first=null,errors='',count=0,warnings=0;
        for(const file of files){
          if(count>=targets.length)break;
          try{
-           const item=await convert(file,false);if(!active)return;
+           if(auto)showProgress(count+1,Math.min(files.length,targets.length));
+           let item=await convert(file,false);if(!active)return;
            const id=targets[count];
-           item.view=replace?doc.view:id;
+           item.view=auto?'extra':replace?doc.view:id;
+           if(auto){
+             try{item=await fitted(item)}
+             catch(err){item.fit={look:{...look},note:err.message||'Не удалось выполнить примерку.'}}
+             if(!active)return
+           }
            write(profile,id,item);
+           issues.delete(id);
+           if(item.fit?.note)warnings++;
            if(!first)first=id;count++
-         }catch(err){errors=err.message}
+         }catch(err){if(!active)return;errors=err.message}
        }
        if(!active)return;
        if(first){
@@ -577,6 +740,7 @@
          if(active&&!big)get('.ed-album')?.scrollIntoView({block:'start'})
        }
        if(active&&count!==files.length)message('Добавлено '+count+' из '+files.length+'. '+(errors||'Нет свободных ракурсов.'));
+       else if(active&&warnings&&count>1)message('Проверьте фото с отметкой «!» · '+warnings+' из '+count)
      }finally{setBusy(false)}
    }
    function choose(s=null){
@@ -587,7 +751,7 @@
    async function removePhoto(){
      if(!window.confirm('Удалить фото и все его детали из приложения? Исходный файл в галерее сохранится.'))return;
      if(!storage.remove(profile,slot))return message('Не удалось удалить снимок.');
-     thumbs.delete(key(profile,slot));recent.delete(profile);
+     thumbs.delete(key(profile,slot));recent.delete(profile);issues.delete(slot);
      if(big)toggleSize();
      if(filled().length)await open(filled()[0]);
      else{
@@ -604,10 +768,11 @@
      if(ed==='delete')return removePhoto();
      if(ed==='add')return choose();
      if(!doc)return;
+     if(auto&&ed==='fit-all')return fitAll();
      if(addPart)return add(addPart);
      if(layer!=null){picked=+layer;refresh();return}
      if(v!=null)return variant(+v);
-     if(finish!=null)return commit(()=>{focused().finish=+finish});
+     if(finish!=null)return commit(()=>{focused().finish=+finish;delete focused().auto});
      switch(ed){
        case 'before':original=!original;refresh();break;
        case 'zoom':{
@@ -625,17 +790,17 @@
          refresh()
        }break;
        case 'remove':commit(()=>{doc.layers.splice(picked,1);picked=-1});break;
-       case 'top':commit(()=>{doc.layers.push(doc.layers.splice(picked,1)[0]);picked=doc.layers.length-1});break;
-       case 'flip':commit(()=>{focused().mirror=!focused().mirror});break;
+       case 'top':commit(()=>{delete focused().auto;doc.layers.push(doc.layers.splice(picked,1)[0]);picked=doc.layers.length-1});break;
+       case 'flip':commit(()=>{focused().mirror=!focused().mirror;delete focused().auto});break;
        case 'duplicate':
          if(doc.layers.length>=10)return message('Допускается до 10 деталей.');
          commit(()=>{
            const c=focused(),delta=center(c.q).x>.5?-.13:.13;
-           doc.layers.push({...c,q:c.q.map(p=>({x:p.x+delta,y:p.y}))});picked=doc.layers.length-1
+           doc.layers.push({...c,auto:false,clip:undefined,q:c.q.map(p=>({x:p.x+delta,y:p.y}))});picked=doc.layers.length-1
          });break;
        case 'facing':commit(()=>{
          doc.facing*=-1;
-         for(const l of doc.layers){l.q=flip(l.q);l.mirror=!l.mirror;l.angle=-(l.angle||0)}
+         for(const l of doc.layers){l.q=flip(l.q);l.mirror=!l.mirror;l.angle=-(l.angle||0);delete l.auto;delete l.clip}
        });break
      }
    }
@@ -648,7 +813,13 @@
    };
    root.oninput=e=>{if(e.target.dataset.adjust)adjust(e.target)};
    root.onchange=e=>handle(async()=>{
+     if(!active||loading)return;
      const target=e.target;
+     if(auto&&target.dataset.fitPart){
+       look[target.dataset.fitPart]=target.value===''?null:+target.value;
+       if(doc){get('[data-ed=fit-all]').textContent=fitButton();showFitResult()}
+       return
+     }
      if(target.type==='file')return importFiles(target);
      if(target.id==='orientation')commit(()=>{doc.view=target.value});
      if(target.id==='copyFrom'){const source=target.value;target.value='';return copyFrom(source)}

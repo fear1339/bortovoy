@@ -5,7 +5,7 @@
   const turn = Math.PI * 2;
   const heights = { rim:1000, front:220, rear:220, side:72, spoiler:110 };
 
-  function draw(ctx, kind, style, finish, width, height) {
+  function draw(ctx, kind, style, finish, width, height, layer={}) {
     if (!Object.prototype.hasOwnProperty.call(heights,kind) || !(width>0 && height>0)) return;
     const rs = style===1, carbon=finish===1, silver=finish===2;
     const h = kind==='spoiler' && rs ? 200 : heights[kind];
@@ -157,7 +157,27 @@
       });
       edge(d,vertical(15,185,'#07090b','#16191b','#070808','#858989'),6)
     }
+    // The automatic kit follows the underside of the original fascia so
+    // the car's own headlights, intake, grille and registration stay visible.
+    function splitter() {
+      const tint=carbon?'#ce2118':silver?'#dddfe3':'#697076';
+      const blade=rs?'M0 10 L45 40 L214 115 L237 122 Q500 150 763 122 L786 115 L955 40 L1000 10 L998 180 L931 202 Q500 229 69 202 L2 180Z'
+        :'M2 32 Q73 135 205 138 Q500 145 795 138 Q927 135 998 32 L994 182 Q500 236 6 182Z';
+      panel(blade,25,206);
+      mirror(()=>{
+        shape('M7 64 Q58 135 194 155 L168 161 L9 134Z',gloss(77,154));
+        edge('M6 38 Q57 127 200 142',rimLight,2);
+        if(rs){
+          shape('M4 20 L83 97 L119 143 L62 132 L8 89Z',gloss(33,142),'#050607',2);
+          edge('M10 55 L60 114 L108 135',tint,5)
+        }
+      });
+      shape('M2 156 Q499 210 998 156 L996 188 Q500 244 4 188Z',gloss(158,211),'#040607',2);
+      edge('M2 156 Q499 210 998 156',rimLight,3);
+      edge('M4 183 Q499 234 996 183',tint,carbon?8:3)
+    }
     function front() {
+      if(layer.splitter)return splitter();
       const bumper=rs
         ?'M8 3 L192 23 L235 44 L293 28 Q500 19 707 28 L765 44 L808 23 L992 3 L985 164 L999 192 L904 209 L500 217 L96 209 L1 192 L15 164 Z'
         :'M9 10 Q151 13 255 35 Q500 25 745 35 Q849 13 991 10 L985 181 Q854 207 500 215 Q146 207 15 181 Z';
@@ -245,6 +265,17 @@
       })
     }
     function spoiler() {
+      if(layer.profile){
+        if(rs){
+          shape('M451 55 L650 48 L554 188 L342 199Z',gloss(52,190));
+          panel('M8 37 Q514 80 941 3 L998 56 Q687 126 78 87Z',9,98);
+          edge('M33 47 Q530 86 943 13',rimLight,5)
+        }else{
+          panel('M0 98 Q525 89 941 7 Q988 0 999 60 L983 97 Q370 117 0 98Z',7,102);
+          edge('M200 86 Q608 71 943 12',rimLight,3)
+        }
+        return
+      }
       if(!rs){
         panel('M2 8 Q500 59 998 8 L988 61 Q956 76 879 87 Q500 131 121 87 Q44 76 12 61Z',7,106);
         edge('M7 15 Q500 69 993 15',rimLight,4);
