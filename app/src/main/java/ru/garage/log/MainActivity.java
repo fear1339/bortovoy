@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.json.*;
 
 public final class MainActivity extends Activity {
@@ -20,8 +21,14 @@ public final class MainActivity extends Activity {
     private static final String APP_PAGE = ORIGIN+"index.html";
     private static final String RELEASE_PAGE = "https://github.com/fear1339/bortovoy/releases/latest";
     private static final String RELEASE_API = "https://api.github.com/repos/fear1339/bortovoy/releases/latest";
+    private static final int PICK_PHOTOS = 10, SAVE_PHOTO = 11;
+    private static final int PHOTO_LIMIT = 9*1024*1024;
+    private static final String JPEG_PREFIX = "data:image/jpeg;base64,";
+    private static final Object PHOTO_LOCK = new Object();
     private WebView web;
     private ValueCallback<Uri[]> pending;
+    private boolean pickMultiple;
+    private final AtomicReference<byte[]> export = new AtomicReference<>();
     private static final Set<String> LINKS = new HashSet<>(Arrays.asList(
         "market.yandex.ru","www.ozon.ru","www.avito.ru","yandex.ru","forums.drom.ru","www.drive2.ru"));
 
@@ -80,6 +87,99 @@ public final class MainActivity extends Activity {
         }
     }
 
+    // Keep the large per-angle files independent of the service journal. Neither
+    // the containing directory nor a file name can be supplied by the page.
+    private final class PhotoStore {
+        private File slotFile(String profile, String slot) {
+            if (profile==null || !profile.matches("polo|kia|legacy") ||
+                    slot==null || !slot.matches("front|front3|side|back3|rear|extra"))
+                throw new IllegalArgumentException();
+            return new File(getNoBackupFilesDir(),"photo-"+profile+"-"+slot+".json");
+        }
+
+        @JavascriptInterface public boolean has(String profile, String slot) {
+            try { return !Files.notExists(slotFile(profile,slot).toPath()); }
+            catch (RuntimeException e) { return false; }
+        }
+
+        @JavascriptInterface public String read(String profile, String slot) {
+            synchronized (PHOTO_LOCK) {
+                try {
+                    File file=slotFile(profile,slot);
+                    if (Files.notExists(file.toPath())) return "";
+                    long size=Files.size(file.toPath());
+                    if (size<=0 || size>PHOTO_LIMIT) return null;
+                    return StandardCharsets.UTF_8.newDecoder().decode(
+                        ByteBuffer.wrap(Files.readAllBytes(file.toPath()))).toString();
+                } catch (IOException | RuntimeException e) { return null; }
+            }
+        }
+
+        @JavascriptInterface public boolean commit(String profile, String slot, String json) {
+            synchronized (PHOTO_LOCK) {
+                try {
+                    File file=slotFile(profile,slot);
+                    if (json==null || json.length()>PHOTO_LIMIT) return false;
+                    byte[] bytes=json.getBytes(StandardCharsets.UTF_8);
+                    if (bytes.length>PHOTO_LIMIT) return false;
+                    JSONObject view=new JSONObject(json);
+                    if (view.optInt("version")!=1 || view.optJSONArray("layers")==null ||
+                            !view.optString("image").startsWith(JPEG_PREFIX+"/9j")) return false;
+                    File temp=new File(file.getParentFile(),file.getName()+".pending");
+                    try {
+                        try (FileOutputStream stream=new FileOutputStream(temp)) {
+                            stream.write(bytes);
+                            stream.getFD().sync();
+                        }
+                        Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                    } finally {
+                        Files.deleteIfExists(temp.toPath());
+                    }
+                    return true;
+                } catch (IOException | JSONException | RuntimeException e) { return false; }
+            }
+        }
+
+        @JavascriptInterface public boolean remove(String profile, String slot) {
+            synchronized (PHOTO_LOCK) {
+                try {
+                    File file=slotFile(profile,slot);
+                    Files.deleteIfExists(new File(file.getParentFile(),file.getName()+".pending").toPath());
+                    Files.deleteIfExists(file.toPath());
+                    return true;
+                } catch (IOException | RuntimeException e) { return false; }
+            }
+        }
+
+        // The WebView bridge thread must return before Android can open the picker.
+        // True acknowledges a queued request. The final result is shown after writing.
+        @JavascriptInterface public boolean exportJpeg(String dataUrl) {
+            if (dataUrl==null || dataUrl.length()>PHOTO_LIMIT ||
+                    !dataUrl.startsWith(JPEG_PREFIX) || export.get()!=null) return false;
+            byte[] jpeg;
+            try {
+                jpeg=android.util.Base64.decode(dataUrl.substring(JPEG_PREFIX.length()),android.util.Base64.NO_WRAP);
+            } catch (IllegalArgumentException e) { return false; }
+            int n=jpeg.length;
+            if (n<4 || jpeg[0]!=(byte)0xff || jpeg[1]!=(byte)0xd8 ||
+                    jpeg[n-2]!=(byte)0xff || jpeg[n-1]!=(byte)0xd9 ||
+                    !export.compareAndSet(null,jpeg)) return false;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) { export.set(null); return; }
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/jpeg")
+                        .putExtra(Intent.EXTRA_TITLE,"Bortovoy-"+System.currentTimeMillis()+".jpg"), SAVE_PHOTO);
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    export.set(null);
+                    notice("Не удалось открыть выбор места для сохранения");
+                }
+            });
+            return true;
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
@@ -104,10 +204,12 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         // Only the bundled index may be a top-level document. Its CSP disallows frames.
         web.addJavascriptInterface(new GarageStore(getNoBackupFilesDir()),"GarageStore");
+        web.addJavascriptInterface(new PhotoStore(),"PhotoStore");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
                 if (!APP_PAGE.equals(url)) {
                     w.removeJavascriptInterface("GarageStore");
+                    w.removeJavascriptInterface("PhotoStore");
                     w.stopLoading();
                 }
             }
@@ -128,7 +230,7 @@ public final class MainActivity extends Activity {
                         if (path.matches("vin/[A-HJ-NPR-Z0-9]{17}"))
                             return decode(path.substring(4));
                         if ("release".equals(path) && "GET".equals(r.getMethod())) return release();
-                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer)\\.js|(style|updates)\\.css"
+                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer|editor|part-art)\\.js|(style|updates|editor)\\.css"
                                 + "|(garage|parts|(polo|kia)(-(stock|gt|rs|cabin))?)\\.png|(polo|kia)\\.jpg")) {
                             String mime = path.endsWith("jpg") ? "image/jpeg" : path.endsWith("png") ? "image/png" :
                                 path.endsWith("js") ? "application/javascript" :
@@ -144,12 +246,17 @@ public final class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> callback,
                                                         FileChooserParams params) {
-                if (pending != null) pending.onReceiveValue(null);
+                if (pending != null) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
                 pending = callback;
+                pickMultiple = params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),10);
-                } catch (ActivityNotFoundException e) {
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,pickMultiple),PICK_PHOTOS);
+                } catch (ActivityNotFoundException | SecurityException e) {
                     pending = null;
                     callback.onReceiveValue(null);
                     notice("Нет приложения для выбора фото");
@@ -226,10 +333,50 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if (request!=10 || pending==null) return;
-        Uri uri = result==RESULT_OK && data!=null ? data.getData() : null;
-        pending.onReceiveValue(uri!=null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
-        pending=null;
+        if (request==SAVE_PHOTO) {
+            byte[] jpeg=export.getAndSet(null);
+            if (result!=RESULT_OK) return;
+            Uri uri=data==null?null:data.getData();
+            if (jpeg==null || !contentUri(uri)) {
+                notice("Не удалось сохранить фото. Попробуйте ещё раз.");
+                return;
+            }
+            new Thread(() -> writeJpeg(uri,jpeg),"PhotoExport").start();
+        } else if (request==PICK_PHOTOS && pending!=null) {
+            ValueCallback<Uri[]> callback=pending;
+            pending=null;
+            Set<Uri> uris=new LinkedHashSet<>();
+            if (result==RESULT_OK && data!=null) {
+                ClipData clip=data.getClipData();
+                int limit=pickMultiple?6:1;
+                if (clip!=null) {
+                    for (int i=0;i<clip.getItemCount() && uris.size()<limit;i++) {
+                        Uri uri=clip.getItemAt(i).getUri();
+                        if (contentUri(uri)) uris.add(uri);
+                    }
+                    if (pickMultiple && clip.getItemCount()>limit)
+                        notice("Можно выбрать до шести фото. Взяты первые шесть.");
+                }
+                if (uris.isEmpty() && contentUri(data.getData())) uris.add(data.getData());
+            }
+            callback.onReceiveValue(uris.isEmpty()?null:uris.toArray(new Uri[0]));
+        }
+    }
+
+    private static boolean contentUri(Uri uri) {
+        return uri!=null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) &&
+            uri.getAuthority()!=null && !uri.getAuthority().isEmpty();
+    }
+
+    private void writeJpeg(Uri uri, byte[] jpeg) {
+        try (OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
+            if (out==null) throw new IOException();
+            out.write(jpeg);
+        } catch (IOException | RuntimeException e) {
+            runOnUiThread(() -> notice("Не удалось записать JPEG. Выберите другую папку."));
+            return;
+        }
+        runOnUiThread(() -> notice("Фото сохранено в JPEG"));
     }
 
     private void notice(String message) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show(); }

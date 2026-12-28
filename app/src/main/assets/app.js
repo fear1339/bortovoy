@@ -89,7 +89,7 @@ function switcher(){
 }
 function changeProfile(id){
  if(!modal.hidden||id===garage.active||!persist(id,garage.profiles[id]))return;
- query=topic='';withCar=true;clearPhoto();loadLook();navigate(tab)
+ query=topic='';withCar=true;clearPhoto();loadLook();navigate(tab,tab===3&&tool==='mine'?'mine':'studio')
 }
 const tabs=['Гараж','Журнал','Запчасти','Тюнинг','Форумы'];
 const name=()=>[db.car.make,db.car.model].filter(Boolean).join(' ');
@@ -109,7 +109,7 @@ function home(){
  ${name()?add:''}
  <div class="between"><h2>Обслуживание</h2><button class="accent" data-act="tab-1">Журнал →</button></div>
  ${db.log.length?list(db.log.slice(0,3)):`<div class="panel list">${action('wrench','Первое ТО','Дата, работы и стоимость','add')}</div>`}
- <h2>Инструменты</h2><div class="panel list">${action('search','Подбор запчастей','По названию или артикулу','tab-2')}${action('wheel','Примерка дисков','На фото своего автомобиля','ownfit')}${action('car','Расшифровка VIN','Данные автомобиля из NHTSA','car')}</div>`
+ <h2>Инструменты</h2><div class="panel list">${action('search','Подбор запчастей','По названию или артикулу','tab-2')}${action('wheel','Тюнинг на своих фото','Обвесы, диски и спойлеры','ownfit')}${action('car','Расшифровка VIN','Данные автомобиля из NHTSA','car')}</div>`
 }
 function journal(){
  const r=last();
@@ -500,7 +500,7 @@ function enableSwipe(){
  hero.onclick=e=>{if(skip&&e.detail)e.stopPropagation();skip=false}
 }
 function studioMode(){
- if(!modelId())return 'wheels';
+ if(!modelId()&&tool!=='wheels')return 'mine';
  return tool
 }
 function wheelFit(){
@@ -515,11 +515,11 @@ function wheelFit(){
  <button class="accent" data-act="equal">Выровнять размеры</button></section>`
 }
 function tuning(){
- const tools=[['studio','Фото'],['live','3D'],['wheels','Диски на фото']];
+ const tools=[['mine','Мои фото'],['studio','Студия'],['live','3D']];
  const mode=studioMode();
  const row=modelId()?`<div class="sections tune-tabs">${tools.map(([key,label])=>
-   `<button data-tool="${key}" aria-pressed="${mode===key}">${label}</button>`).join('')}</div>`:'';
- const panel=mode==='studio'?catalog():mode==='wheels'?wheelFit():
+   `<button data-tool="${key}" aria-pressed="${(mode==='wheels'?'mine':mode)===key}">${label}</button>`).join('')}</div>`:'';
+ const panel=mode==='mine'?'<section id="editor"></section>':mode==='studio'?catalog():mode==='wheels'?'<button class="accent quick-return" data-tool="mine">← Мои фото</button>'+wheelFit():
  `<section class="panel studio"><div class="between"><strong>3D-тюнинг</strong><button class="accent" data-act="reset">Сбросить</button></div>
  ${preview()}${finishes()}</section>`;
  return `${row}${panel}
@@ -555,6 +555,7 @@ function fit(){
  $('#size').oninput=e=>{wheels[selected].w=+e.target.value;rims[selected].style.width=e.target.value+'%'}
 }
 function render(){
+ Fitting.unmount();
  stopScene();
  document.body.classList.remove('view-photo');
  syncForm();
@@ -569,14 +570,16 @@ function render(){
  const fleet=$('.fleet'),selectedProfile=$('.fleet [aria-pressed=true]');
  fleet.scrollLeft=selectedProfile.offsetLeft-fleet.offsetLeft-(fleet.clientWidth-selectedProfile.clientWidth)/2;
  startScene();
+ if($('#editor'))Fitting.mount($('#editor'),garage.active,message);
  if(tab===3&&$('#photo'))fit();
  if($('.hero-shot'))enableSwipe();
  if(tab===4){communities();$('#topic').oninput=e=>{topic=e.target.value;communities()}}
 }
-function navigate(i,mode='studio'){tab=i;section='body';tool=mode;shot='front';render();window.scrollTo(0,0)}
+function navigate(i,mode='mine'){tab=i;section='body';tool=mode;shot='front';render();window.scrollTo(0,0)}
 function goBack(){
  if($('.lightbox')){lightbox(false);return true}
  if(!modal.hidden){closeForm();return true}
+ if(Fitting.back())return true;
  if(expanded){toggleFull();return true}
  if(tab){navigate(0);return true}
  return false
@@ -587,8 +590,8 @@ document.addEventListener('click',e=>{
  const {act='',part,design:d,color:c,wheel:w}=button.dataset;
  const opts=button.dataset;
  if(opts.profile)changeProfile(opts.profile);
- if(act==='photofit')navigate(3);
- if(act==='ownfit')navigate(3,'wheels');
+ if(act==='photofit')navigate(3,'studio');
+ if(act==='ownfit')navigate(3,'mine');
  if(opts.tool){tool=opts.tool;section=shot==='cabin'?'cabin':'body';render()}
  if(opts.shot)showShot(opts.shot);
  if(act==='detail')detail(!$('.detail'));
