@@ -1,0 +1,7 @@
+header [data-update-check]{margin-left:auto;color:var(--acid)}
+#updateSheet{width:min(92vw,440px);padding:19px;border-radius:22px;border:1px solid #ffffff20;background:#1a2022;color:#f5f8f8;box-shadow:0 12px 50px #0008}
+#updateSheet::backdrop{background:#000a}
+#updateSheet h2{margin:0;font-size:21px}
+#updateSheet .circle{font-size:26px}
+#updateSheet p{line-height:1.55;margin-bottom:18px;font-size:15px;color:#c6cfd0}
+#updateSheet a{font-size:14px}

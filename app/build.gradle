@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' version '8.13.0' }
+android {
+    namespace 'ru.garage.log'
+    compileSdk 36
+    defaultConfig {
+        applicationId "ru.garage.log"
+        minSdk 26
+        targetSdk 36
+        versionCode 3
+        versionName '1.2'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
