@@ -35,11 +35,16 @@ const fs=require('node:fs');
        window.infer(data).then(result=>AutoFit.receive(id,result));
        return true
      }};
+     window.cloudCalls=[];
+     window.CloudEdit={
+       start(id,image,prompt){cloudCalls.push({id,image,prompt});return true},
+       cancel(id){window.cancelled=id}
+     };
      window.documents={};
      window.PhotoStore={
        has:(v,s)=>!!documents[v+'/'+s],
        read:(v,s)=>documents[v+'/'+s]||'',
-       commit(v,s,d){documents[v+'/'+s]=d;return true},
+       commit(v,s,d){if(window.full)return false;documents[v+'/'+s]=d;return true},
        remove(v,s){delete documents[v+'/'+s];return true},
        exportJpeg(url){window.result=url;return true}
      }
@@ -63,7 +68,7 @@ const fs=require('node:fs');
        return c.toDataURL('image/png').split(',')[1]
      }
      return Promise.all([frame('kia',2,false,0),frame('polo',1,false,0),
-       frame('kia',0,false,0),frame('polo',2,true,100),frame('kia',-1,false,0),frame('kia',0,true,120)])
+       frame('polo',0,false,0),frame('polo',2,true,100),frame('kia',-1,false,0),frame('polo',0,true,120)])
    });
    const privateSource=process.env.AI_SAMPLE;
    if(privateSource)files[5]=fs.readFileSync(privateSource).toString('base64');
@@ -84,7 +89,11 @@ const fs=require('node:fs');
        await ed('export');
        const data=await p.evaluate(()=>window.result);
        fs.writeFileSync(path.join(shots,'photo-'+i+'.jpg'),Buffer.from(data.split(',')[1],'base64'));
-       if(i===5||i===0)await p.screenshot({path:path.join(shots,'screen-'+i+'.png')})
+       if([0,2,5].includes(i)){
+         await p.locator('.ed-album').evaluate(el=>el.scrollIntoView({block:'start'}));
+         await p.waitForTimeout(250);
+         await p.screenshot({path:path.join(shots,'screen-'+i+'.png')})
+       }
      }
    }
    assert.equal(docs.length,6);
@@ -103,6 +112,15 @@ const fs=require('node:fs');
      assert.equal(docs[5].facing,-docs[2].facing);
      for(const [i,x] of centers(2).entries())assert(Math.abs(956*(1-centers(5)[1-i])-30-836*x)<12)
    }
+   for(const i of [0,2,3,5]){
+     const bumper=docs[i].layers.find(l=>l.kind===(i===0||i===3?'rear':'front'));
+     assert(bumper.body&&!bumper.splitter&&bumper.style===1);
+     assert(bumper.q[2].y-bumper.q[0].y>.105)
+   }
+   const plate=docs[2].layers.find(l=>l.kind==='front').body.plate;
+   assert(plate&&plate[2]>.29,'holder must cover the entire display plate');
+   await p.selectOption('#fitKit','0');await ed('fit-all');await board();
+   assert((await state())[2].layers.some(l=>l.kind==='front'&&l.splitter&&!l.body&&l.style===0));
    const uploadCalls=calls;
    assert.equal(uploadCalls,6);
    await p.selectOption('#fitKit','1');await p.selectOption('#fitRim','2');await p.selectOption('#fitSpoiler','1');
@@ -120,6 +138,76 @@ const fs=require('node:fs');
    assert((await state()).some(d=>d.layers.length));
    await click('[data-act=tab-0]');await click('[data-act=tab-3]');await board();
    assert((await state()).some(d=>d.layers.length));
+   // The optional bridge is a local stub. It never has access to a real key or endpoint.
+   assert.equal(await p.evaluate(()=>cloudCalls.length),0);
+   await click('[data-slot=side]');await board();
+   for(const [k,v] of [['Kit','1'],['Rim','0'],['Spoiler','0']])await p.selectOption('#fit'+k,v);
+   const getSlot=()=>p.evaluate(()=>JSON.parse(documents['polo/side']));
+   const prior=await getSlot();
+   await ed('cloud');
+   assert(await p.evaluate(()=>{
+     const {image,prompt}=cloudCalls[0];
+     return image===JSON.parse(documents['polo/side']).image&&prompt.includes('COMPLETELY REPLACE')&&
+       prompt.includes('Polo')&&prompt.includes('spokes')&&prompt.includes('ducktail')
+   }));
+   await p.evaluate(()=>CarCloud.receive(cloudCalls[0].id,'',''));await board();
+   assert.deepEqual(await getSlot(),prior);
+   await ed('cloud');await click('.ed-cloud-progress button');await board();
+   assert(await p.evaluate(()=>cancelled===cloudCalls[1].id));
+   await ed('cloud');
+   await p.evaluate(()=>CarCloud.receive(cloudCalls[2].id,'','Тест ошибки сети'));await board();
+   assert.deepEqual(await getSlot(),prior);
+   await ed('cloud');
+   await p.evaluate(()=>{
+     const jpeg=JSON.parse(documents['polo/front3']).image;
+     CarCloud.receive(cloudCalls[0].id,jpeg,'');
+     CarCloud.receive(cloudCalls[3].id,jpeg,'')
+   });
+   await board();
+   const done=await getSlot();
+   assert(done.showCloud&&done.render?.image!==prior.image&&done.image===prior.image);
+   assert.deepEqual(done.layers,prior.layers);
+   const isCloud=()=>p.isVisible('[data-ed=cloud-remove]');
+   assert(await isCloud());await ed('before');assert(!await isCloud());await ed('before');
+   await ed('export');const ai=await p.evaluate(()=>window.result);
+   await ed('local-view');assert(!await isCloud());
+   await ed('export');assert.notEqual(ai,await p.evaluate(()=>window.result));
+   await ed('cloud-view');assert(await isCloud());
+   await click('[data-act=tab-0]');await click('[data-act=tab-3]');await board();
+   assert(await isCloud());
+   await p.evaluate(()=>window.full=true);
+   await ed('local-view');assert(!await isCloud());
+   await ed('cloud-view');assert(await isCloud());
+   await p.selectOption('#fitRim','1');await ed('cloud');
+   await p.evaluate(()=>CarCloud.receive(cloudCalls[4].id,cloudCalls[4].image,''));
+   await board();
+   assert(await p.evaluate(()=>cloudCalls[4].prompt.includes('twelve swept')));
+   assert(await isCloud());
+   await ed('cloud-remove');assert(await isCloud());
+   await ed('export');assert.equal(ai,await p.evaluate(()=>window.result));
+   await p.evaluate(()=>window.full=false);
+   await click('[data-act=tab-0]');await click('[data-act=tab-3]');await board();
+   assert.deepEqual((await getSlot()).render,done.render);
+   await ed('cloud-remove');assert(!await isCloud());
+   assert(!(await getSlot()).render);
+   assert.equal(await p.evaluate(()=>cloudCalls.length),5);
+   // Inject a 0.40-confidence plate on the rear bumper of a new, uncached frame.
+   assert(await p.evaluate(async()=>{
+     const {image}=JSON.parse(documents['polo/front']);
+     const data=await window.infer(image);
+     const {box:[cx,cy,w,h]}=data.parts.find(part=>part.label==='back_bumper');
+     data.parts=data.parts.filter(p=>p.label!=='license_plate');
+     data.parts.push({label:'license_plate',score:.4,box:[cx,cy,w*.3,h*.25]});
+     // Use just the portion of the mask within the synthetic box.
+     const mask=Array.from({length:data.size**2},(_,i)=>
+       +(Math.abs((i%data.size+.5)/data.size-cx)<w*.15&&Math.abs((Math.floor(i/data.size)+.5)/data.size-cy)<h*.125));
+     data.parts.at(-1).mask=btoa(String.fromCharCode(...mask));
+     window.CarVision.detect=id=>{AutoFit.receive(id,data);return true};
+     const result=await AutoFit.fit(image+'#test-plate',{kit:1});
+     return !!result.layers.find(l=>l.kind==='rear')?.body.plate
+   }));
+   console.log('PASS low-confidence plate, full storage, restore previous paid image');
+   console.log('PASS full RS, plate aperture, GT, cloud stub: original only, consent decline, cancel, failure, stale response, export, switch, reopen, delete');
    assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
    console.log('PASS multi-view, blank, geometry, shared styles, cache, busy navigation guard, reset, undo, reopen, offline')
  }finally{

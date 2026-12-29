@@ -43,70 +43,97 @@
     function wheel() {
       c.translate(500,500);
       const palette=[
-        ['#373c40','#636a70','#b1b8bb','#e1e4e6','#f9fcff'],
-        ['#0e1114','#262a30','#454b51','#737e87','#adb7bf'],
-        ['#27180f','#614024','#a47241','#d9a362','#ffe1a0']
-      ][finish] || ['#373c40','#636a70','#b1b8bb','#e1e4e6','#f9fcff'];
-      const [dark,base,metal,light,hi]=palette;
-      const polish=linear(-310,-415,185,470,light,hi,metal,[.46,base],[.53,dark],metal,hi,base);
-      circle(500,'#0b0c0c');
-      circle(494,polish);
-      circle(486,radial(486,'#020304',[.82,'#08090a'],[.93,dark],[.98,base],metal),dark,5);
-      circle(455,null,'#0009',7);
-      circle(424,null,'#7f848733',3);
-      // Drilled rotor sits behind the calliper and spokes.
-      circle(365,linear(-280,-320,300,215,'#292929','#605f5a','#a09e96','#413f3a','#78756f','#262627'),'#151616',11);
-      for(let i=232;i<360;i+=4)circle(i,null,i%3?'#1a191825':'#ffffed1f',1.8);
-      repeat(28,()=>{
-        for(let i=0;i<4;i++)circle(6.7,'#181818','#dfdcc677',1.6,8*i*i-24,250+30*i);
-        edge('M-16 237 Q42 281 90 340','#282720aa',3)
+        ['#191a1c','#414346','#838688','#c6cacc','#fcfdff'],
+        ['#0c0d0e','#27292b','#505254','#92979a','#e3e6e8'],
+        ['#26180e','#5d3c21','#956637','#d59f60','#ffe2ad']
+      ];
+      const [dark,base,metal,light,hi]=palette[finish]||palette[0];
+      // The editor projects the face to an ellipse. Shift the recessed parts
+      // independently along the axle so the far barrel is visible at an angle.
+      const depth=Math.max(-1,Math.min(1,Number(layer.rimDepth)||0));
+      const hub=depth*48;
+      const polish=linear(-310,-415,185,470,metal,hi,base,light,[.46,metal],[.54,dark],light,base,hi,metal);
+      circle(500,radial(500,'#080809',[.975,'#080809'],[.992,'#0a0a0ae0'],'#07070860'));
+      circle(490,polish);
+      circle(482,vertical(-480,480,base,dark,'#060607',base,metal));
+      circle(462,vertical(-462,462,'#080809','#1c1c1c','#090a0b','#111214',base));
+      c.save();
+      const barrel=new Path2D();barrel.arc(0,0,461,0,turn);c.clip(barrel);
+      circle(447,null,'#0a0b0ca6',11,depth*25);
+      circle(425,null,'#b6b8bd35',4,depth*52);
+      circle(416,vertical(-416,416,'#040404','#131315','#060707'),'#060606',8,depth*68);
+      c.save();c.translate(depth*88,0);
+      // Slightly warm steel with a directional reflection and circular wear.
+      circle(352,linear(-280,-320,300,215,'#181818','#393734','#62615d','#2d2c2a','#51504d','#1b1b1b'),'#101010',10);
+      for(let i=202;i<350;i+=5)circle(i,null,i%3?'#1a19182b':'#ffffed18',1.7);
+      repeat(24,()=>{
+        for(let i=0;i<4;i++)circle(6,'#101011','#d4cbb951',1.6,7*i*i-25,224+34*i);
+        edge('M-14 208 Q42 259 87 325','#1c1b19b3',3)
       });
-      circle(216,vertical(-220,220,'#0b0c0d','#494746','#202020'),'#111',7);
-      repeat(12,()=>circle(12,'#161616','#625d57',2,0,193));
-      c.save();c.rotate(-.16);
-      shape('M286 -139 L298 -178 Q355 -189 383 -158 Q423 -19 384 148 Q370 180 312 169 L283 122 L278 48 L291 25 L291 -22 L275 -52Z',
-        linear(286,-180,415,-174,'#4c0706','#b2160e','#ff4834','#b30f08','#540404'),'#130b09',10);
-      shape('M312 -156 L369 -152 L390 -49 L385 75 L367 144 L315 147 L338 44 L337 -50Z',
-        vertical(-160,160,'#890d06','#da2218','#92100b','#5b0501'));
-      edge('M351 -88 L355 81 M362 -88 L366 81','#eededaa0',4);
+      circle(199,vertical(-203,203,'#0b0c0d','#474544','#181919'),'#111',8);
+      repeat(12,()=>circle(10,'#161616','#625d57',2,0,178));
       c.restore();
-      circle(466,radial(465,'#000b',[.64,'#0001'],[.79,'#0004'],[.96,'#0008'],'#0002'));
-      const spokeCount=style===0?5:style===1?14:9;
-      // Each spoke has a recessed side, machined face and thin bevel. A common
-      // reflection across the wheel keeps opposite spokes under the same light.
+      c.save();c.translate(depth*61,0);c.rotate(-.09);
+      const caliper='M254 -118 L269 -181 Q299 -203 354 -177 Q380 -154 390 -83 L390 106 Q381 163 348 186 Q310 198 269 172 L248 117 L249 44 L268 20 L268 -27 L249 -52Z';
+      shape(caliper,linear(246,0,392,0,'#700604','#ef3220','#b40806','#fc3622','#6b0605'),'#120a08',9);
+      shape('M281 -154 Q318 -177 348 -159 L371 -70 L372 80 L347 156 Q310 173 280 146 L302 58 L302 -59Z',
+        vertical(-160,160,'#990809','#f63221','#c60c07','#ef2413','#740402'));
+      edge('M275 -165 Q317 -190 353 -160 L373 -103','#ff9986b0',5);
+      edge('M322 -77 L323 76 M337 -77 L338 76','#f3e9e3b8',5);
+      for(const y of [-112,112])circle(11,'#500504','#f65c47',3,277,y);
+      c.restore();
+      circle(462,radial(462,'#000b',[.47,'#0003'],[.75,'#0001'],[.91,'#0004'],'#000b'));
+      circle(462,vertical(-462,462,'#0009',[.48,'#0001'],'#0003'));
+      const spokeCount=[5,12,9][style];
       const forms=[
-        ['M-65 -74 L-78 -235 Q-95 -338 -151 -446 L-90 -464 Q-48 -380 0 -305 Q48 -380 90 -464 L151 -446 Q95 -338 78 -235 L65 -74Z',
-         'M-48 -106 L-65 -249 L-128 -450 L-103 -457 Q-45 -327 -16 -295 L-18 -133Z',
-         'M-50 -111 L-68 -249 L-131 -449'],
-        ['M-35 -86 Q-46 -235 -208 -421 L-82 -462 Q32 -248 24 -89Z',
-         'M-17 -98 Q-25 -254 -186 -428 L-109 -451 Q-11 -282 11 -110Z',
-         'M-16 -104 Q-26 -252 -190 -427'],
+        ['M-53 -72 Q-56 -193 -97 -291 L-170 -443 L-113 -456 L-36 -298 Q-19 -258 0 -241 Q19 -258 36 -298 L113 -456 L170 -443 L97 -291 Q56 -193 53 -72Z',
+         'M-39 -92 Q-44 -187 -84 -292 L-153 -444 L-125 -454 L-50 -293 Q-11 -209 -7 -97Z',
+         'M-39 -92 Q-44 -187 -84 -292 L-153 -444'],
+        ['M-31 -81 Q-40 -239 -190 -431 L-95 -463 Q15 -262 22 -83Z',
+         'M-16 -95 Q-26 -249 -167 -441 L-114 -455 Q-3 -255 6 -105Z',
+         'M-16 -95 Q-26 -249 -167 -441'],
         ['M-28 -96 Q-42 -193 -108 -276 L-54 -466 L-14 -470 L-54 -292 L0 -211 L54 -292 L14 -470 L54 -466 L108 -276 Q42 -193 28 -96Z',
          'M-15 -114 Q-26 -191 -92 -278 L-43 -469 L-26 -469 L-70 -289 L-6 -193 L-6 -124Z',
          'M-15 -114 Q-26 -191 -92 -278 L-43 -469']
-      ][style] || [];
-      if(!forms.length)return;
-      const [profile,face,bevel]=forms;
-      repeat(spokeCount,()=>{
-        c.save();c.translate(6,14);shape(profile,'#030404ad','#03040488',14);c.restore();
-      });
-      repeat(spokeCount,i=>{
-        const angle=i*turn/spokeCount;
-        const axis=angle-.38;
-        const dx=450*Math.sin(axis),dy=450*Math.cos(axis);
-        const streak=linear(-dx,-dy,dx,dy,hi,light,metal,[.52,base],[.57,dark],metal,light);
-        shape(profile,linear(-88,-150,82,-157,dark,base,dark,base,'#121315'),dark,3);
-        shape(face,streak);
-        edge(bevel,light,3);
-        if(style!==1){
-          c.save();c.scale(-1,1);
-          shape(face,streak);edge(bevel,metal,3);c.restore()
+      ][style];
+      if(!forms){c.restore();return}
+      const [profile,face,bevel]=forms.map(d=>new Path2D(d));
+      // Keep the spoke tips on the outer ring while the roots follow the hub.
+      function spokes(offset,drop,fn){
+        repeat(spokeCount,i=>{
+          const angle=i*turn/spokeCount,cos=Math.cos(angle),sin=Math.sin(angle);
+          const dx=hub*cos/370,dy=-hub*sin/370;
+          c.save();
+          c.translate(offset*cos+drop*sin,drop*cos-offset*sin);
+          c.transform(1,0,dx,1+dy,460*dx,460*dy);
+          fn(angle);
+          c.restore()
+        })
+      }
+      spokes(depth*44,18,()=>shape(profile,'#030404a8','#0304045c',14));
+      spokes(depth*24,4,()=>shape(profile,vertical(-458,-90,'#0a0b0b',dark,'#111214'),'#070708',4));
+      spokes(0,0,angle=>{
+        shape(profile,linear(-89,-150,81,-157,dark,base,dark,base,'#121315'),dark,3);
+        function facet(side){
+          const normal=Math.cos(angle-.54)*side;
+          const gleam=normal>.3?hi:normal>-.5?light:metal;
+          const band=.39+.18*Math.sin(angle+.5);
+          const streak=linear(-80,-460,-14,-92,base,[.1,metal],[band,gleam],[band+.15,metal],[.77,base],[.9,gleam],base);
+          c.save();c.scale(side,1);
+          shape(face,streak);
+          edge(bevel,linear(-85,-446,-16,-98,light,hi,metal,hi,base),5.2);
+          c.restore()
         }
+        facet(1);
+        if(style!==1)facet(-1)
       });
-      circle(470,null,polish,19);
-      circle(480,null,hi,2);
+      c.restore();
+      circle(471,null,polish,16);
+      circle(482,null,hi,2.4);
       circle(456,null,dark,4);
-      circle(142,radial(142,dark,[.65,base],dark,[.93,metal],'#0000'));
+      circle(462,null,linear(155,-420,-270,430,base,hi,dark,metal,hi),3);
+      c.save();c.translate(hub,0);
+      circle(133,radial(133,dark,[.58,base],[.83,dark],[.93,metal],'#0000'));
       repeat(5,()=>{
         circle(27,base,dark,2,0,99);
         circle(24,'#0a0b0b',null,0,0,102);
@@ -119,8 +146,10 @@
       circle(66,dark,'#0007',4);
       circle(59,vertical(-60,60,light,base,dark,light));
       circle(50,vertical(-50,55,'#474e53','#141619','#060708','#383d3f'),'#15171a',2);
-      circle(20,null,metal,3);
-      circle(496,linear(0,-500,-45,510,'#000b',[.16,'#0001'],[.48,'#0000'],[.72,'#fff1'],'#06060738'));
+      circle(31,null,light,3);
+      edge('M-21 -12 L-3 15 L16 -13 M-3 15 L22 6',vertical(-15,15,hi,metal),6);
+      c.restore();
+      circle(494,linear(0,-500,-45,510,'#0009',[.28,'#0002'],[.48,'#0000'],[.72,'#fff1'],'#06060735'));
     }
 
     const skin=(top,bottom)=>silver
@@ -135,8 +164,9 @@
       shape(d,skin(top,bottom),'#050608cb',1.8);
       if(carbon)clipped(d,()=>{
         const twill=new Path2D();
-        for(let x=-h;x<1000+h;x+=6){twill.moveTo(x,top);twill.lineTo(x+bottom-top,bottom)}
-        c.setLineDash([6,3]);shape(twill,null,'#c7c8c914',2.4);c.setLineDash([])
+        const trim=kind==='side'||kind==='spoiler';
+        for(let x=-h;x<1000+h;x+=trim?9:6){twill.moveTo(x,top);twill.lineTo(x+bottom-top,bottom)}
+        c.setLineDash([6,3]);shape(twill,null,trim?'#dce4ef38':'#c7c8c914',trim?3.5:2.4);c.setLineDash([])
       })
     }
     function grille(d,coarse) {
@@ -253,45 +283,81 @@
     }
 
     function side() {
-      const strip = rs ? 'M0 5 L74 23 L901 23 L992 1 L1000 67 L907 70 L88 70 L0 60Z'
-        :'M5 11 Q101 21 186 21 L861 21 L995 7 L996 58 L921 67 L67 67 L2 57Z';
-      panel(strip,14,68);
-      shape('M2 42 L73 49 L909 49 L998 37 L998 62 L921 70 L73 70 L2 61 Z',gloss(44,71));
-      edge('M9 49 L91 56 L917 56 L990 44',carbon?'#ce2416':rimLight,carbon?6:2);
-      edge('M74 25 L906 25',rimLight,1.8);
-      if(rs)mirror(()=>{
-        shape('M1 3 L21 6 L108 49 L77 63 L3 57Z',gloss(1,63),'#040607',2);
-        edge('M3 5 L17 7 L100 48',rimLight,1.5)
+      const strip=rs?'M3 9 L94 18 L849 18 L992 5 L998 59 L922 67 L65 67 L1 61Z'
+        :'M6 13 Q101 20 186 20 L861 20 L992 8 L996 58 L921 65 L67 65 L2 57Z';
+      // Narrow contact band under the door and a recessed lower return.
+      shape('M3 1 L995 1 L995 36 L3 36Z',vertical(1,28,'#03030400','#0708095c','#030406ea'));
+      shape('M4 35 L996 35 L984 69 Q515 74 9 69Z',vertical(35,72,'#060607','#050506c9','#0000'));
+      panel(strip,6,70);
+      clipped(strip,()=>{
+        shape(strip,linear(0,0,997,21,'#060709ad','#0002','#c6d3db0b','#0006','#0001','#060709b8'));
+        shape('M0 30 Q62 39 176 39 L807 39 Q916 34 1000 16 L1000 64 L0 64Z',
+          vertical(22,61,'#01020425','#040506c9','#10111485','#030405'));
+        edge('M5 16 L99 24 L853 24 L985 12',rimLight,2.1);
+        edge('M70 27 L932 27',linear(70,0,932,0,'#fff0','#dde5ed6b','#fff0','#d3e2f03d','#fff0'),2.3);
+        if(rs){
+          shape('M764 46 L930 21 L999 9 L998 48 L894 56Z',linear(782,47,994,11,'#181a1b','#515558','#111315','#030405'));
+          edge('M765 47 L926 22 L988 12',rimLight,2);
+          shape('M2 11 L68 27 L129 51 L9 47Z',gloss(13,50));
+          edge('M8 16 L68 30 L124 50','#a9b7bc4d',2)
+        }
+        shape('M0 44 L79 50 L896 50 L1000 39 L1000 69 L0 69Z',gloss(47,68));
+        edge('M2 44 L79 50 L896 50 L998 39',rimLight,2);
+        const stripe='M0 54 L75 61 L915 61 L1000 52';
+        edge(stripe,'#020304',8);
+        edge(stripe,carbon?linear(0,0,1000,0,'#bc140e','#ff3529','#f91b10','#ff4936','#b8150f'):rimLight,carbon?6.5:2)
       })
     }
     function spoiler() {
       if(layer.profile){
         if(rs){
-          shape('M451 55 L650 48 L554 188 L342 199Z',gloss(52,190));
+          shape('M239 183 L636 176 L655 198 L211 199Z',vertical(176,199,'#06060600','#060606cf','#04040440'));
+          shape('M294 185 L418 72 L609 63 L528 185Z',linear(317,156,577,191,'#080909','#424649','#101214','#020303'));
+          edge('M306 181 L421 80',rimLight,5);
+          shape('M254 178 L558 173 L612 185 L604 191 L243 193Z',gloss(172,192));
           panel('M8 37 Q514 80 941 3 L998 56 Q687 126 78 87Z',9,98);
-          edge('M33 47 Q530 86 943 13',rimLight,5)
+          edge('M33 47 Q530 86 943 13',rimLight,5);
+          shape('M69 75 Q566 111 987 42 L998 56 Q687 126 78 87Z',gloss(52,92));
+          edge('M85 76 Q591 111 986 44',carbon?'#cb1f13':rimLight,4)
         }else{
-          panel('M0 98 Q525 89 941 7 Q988 0 999 60 L983 97 Q370 117 0 98Z',7,102);
-          edge('M200 86 Q608 71 943 12',rimLight,3)
+          shape('M12 79 L995 76 L992 108 L19 108Z',vertical(76,108,'#06060600','#050506cc','#02020400'));
+          panel('M5 88 Q542 69 886 11 Q984 -7 997 38 L989 87 Q531 106 5 88Z',6,100);
+          shape('M28 88 Q511 79 946 41 L995 38 L987 86 Q550 103 28 88Z',vertical(36,94,'#171a1d24','#040505a6','#0c0d0e76'));
+          edge('M125 86 Q569 71 906 14 Q972 6 986 30',rimLight,3);
+          edge('M79 90 Q551 100 987 86','#060708ab',4)
         }
         return
       }
       if(!rs){
-        panel('M2 8 Q500 59 998 8 L988 61 Q956 76 879 87 Q500 131 121 87 Q44 76 12 61Z',7,106);
-        edge('M7 15 Q500 69 993 15',rimLight,4);
-        edge('M48 47 Q500 119 952 47',carbon?'#a8271e':'#dce4ef29',3);
-        edge('M17 62 Q140 104 500 104 Q860 104 983 62','#03040582',6);
+        const lip='M5 51 Q22 22 107 18 Q506 -11 916 17 Q981 22 995 46 L990 86 Q502 67 22 89Z';
+        const seat='M24 89 Q510 66 986 86';
+        edge(seat,linear(7,0,1000,0,'#05050600','#05050648','#05050648','#05050600'),33);
+        edge(seat,'#04040542',19);
+        edge(seat,'#020203bd',10);
+        panel(lip,0,90);
+        clipped(lip,()=>{
+          shape(lip,linear(0,0,1000,0,'#08080ac7','#0002','#b3c2cf0a','#0002','#030304aa'));
+          shape('M2 57 Q45 37 148 33 Q514 13 919 32 Q982 33 998 45 L998 94 L2 96Z',
+            vertical(24,92,'#03040550','#060707a1','#0b0c0d42','#020304bc'));
+          edge('M11 45 Q50 21 164 20 Q502 -1 910 20 Q971 22 988 41',
+            linear(7,0,990,0,'#fff0',rimLight,'#fff3',rimLight,'#fff0'),4);
+          edge('M47 78 Q490 57 981 74','#c4cbd329',2)
+        });
         return
       }
       mirror(()=>{
+        shape('M175 178 L335 180 L350 199 L159 199Z',vertical(178,200,'#04040500','#050506bd','#02020338'));
         shape('M208 181 L292 176 L322 191 L317 199 L197 195 L195 188 Z',gloss(174,199));
         shape('M220 189 L249 60 L303 66 L277 187 Z',linear(218,160,287,171,'#050505','#474d4f','#161819','#050507','#43474c'));
         edge('M228 176 L252 78','#c5c6c651',2);
-        shape('M236 180 L275 83 L285 83 L266 180 Z','#000a')
+        shape('M236 180 L275 83 L285 83 L266 180 Z','#000a');
+        shape('M239 102 L297 93 L285 136 L231 142Z',vertical(100,136,'#000c','#0000'))
       });
       panel('M17 23 Q500 70 983 23 L977 93 Q750 109 500 109 Q250 109 23 93 Z',24,108);
+      shape('M20 53 Q500 87 980 53 L977 93 Q750 109 500 109 Q250 109 23 93 Z',
+        vertical(57,110,'#0404050a','#030404a6','#090b0dc1'));
       edge('M22 30 Q500 77 978 30',rimLight,3);
-      edge('M30 81 Q500 115 970 81',carbon?'#bc2217':'#ced7da35',4);
+      edge('M30 81 Q500 115 970 81',carbon?'#e22416':'#ced7da35',5);
       mirror(()=>{
         shape('M1 1 L33 8 L49 87 L36 108 L15 103 Z',linear(4,51,46,46,'#121315','#555a5d','#0d0e0e','#020404'));
         edge('M4 5 L30 11 L43 85',rimLight,2)

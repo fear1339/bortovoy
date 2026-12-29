@@ -30,6 +30,13 @@
 .ed-look label{min-width:0;margin:0;font-size:13px}
 .ed-look select{margin-top:4px;padding:8px 3px 8px 8px;min-height:43px;background:var(--panel2);border-color:#ffffff12;font-size:14px;font-weight:600}
 .ed-fit .primary{padding:11px 6px}
+.ed-fit .ed-generate{padding:10px 6px;color:#dcf4ff;background:linear-gradient(120deg,#20353f,#253342);border:1px solid #456371}
+.ed-generate svg,.ed-modes svg{width:19px;height:19px;color:#acf0fa}
+.ed-cloud-note{display:block;color:#a8bbbf;text-align:center;line-height:1.45;margin:7px 4px 0}
+#editor .ed-modes{padding:8px 10px 10px;background:#141a1d}
+#editor .ed-modes button[aria-pressed=true]{color:var(--acid);box-shadow:inset 0 0 0 1px #bafb4459}
+.ed-fit-progress.ed-cloud-progress{pointer-events:auto;padding:6px 12px}
+.ed-cloud-progress button{min-height:44px;color:#c7ebff;padding:6px 8px;font-size:14px}
 .ed-fit-progress{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:10px;white-space:nowrap;pointer-events:none;background:#242d2e;border:1px solid #ffffff20;box-shadow:0 3px 15px #0006;padding:13px 18px;font-size:14px;border-radius:15px}
 .ed-fit-progress:before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #ffffff40;border-top-color:var(--acid);animation:ed-fit-spin .8s linear infinite}
 @keyframes ed-fit-spin{to{transform:rotate(360deg)}}

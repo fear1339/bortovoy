@@ -28,7 +28,7 @@
    const out=[];
    for(const {box,label,score,mask} of parts){
      const x=box[0]*W,y=box[1]*H,w=box[2]*W,h=box[3]*H;
-     if(score<.43||w<6||h<5||out.some(p=>p.label===label&&
+     if(score<(label==='license_plate'?.36:.43)||w<6||h<5||out.some(p=>p.label===label&&
        Math.abs(p.x-x)<.42*Math.min(w,p.w)&&Math.abs(p.y-y)<.42*Math.min(h,p.h)))continue;
      const pixels=atob(mask),cols=[];
      // Keep the dominant run in each column, ignoring isolated mask noise.
@@ -190,7 +190,7 @@
      const top=line(trunk.cols,'top',.32);
      const edge=lights.length?line(lights,'top',.32):top;
      const base=x=>clamp(lights.length?edge(x)-trunk.h*.085:top(x)+trunk.h*.14,top(x),top(x)+.35*trunk.h);
-     const h=(b-a)*.053;
+     const h=(b-a)*.076;
      strip('spoiler',a,b,base(a)+h*.18,base(b)+h*.18,h,h)
    }
    if(side&&trunk&&tail&&trunk.w>W*.05&&trunk.x*facing>middle*facing){
@@ -202,6 +202,8 @@
      const towards=oblique&&face?Math.sign(p.x-face.x):0;
      const quad=rimEllipse(p,lum,towards),n=layers.length;
      add('rim',quad);
+     if(layers.length>n)layers[n].rimDepth=-towards*facing*
+       clamp((1-(quad[1][0]-quad[0][0])/(quad[3][1]-quad[0][1]))*1.9,0,1);
      if(!towards||layers.length===n)continue;
      // Store the bumper silhouette in local texture space, with sub-pixel
      // interpolation between rows. A 3/4 view can hide part of the near rim.
@@ -221,7 +223,9 @@
        layer.clip=cut.map((_,i)=>cut.slice(Math.max(i-2,0),i+3).reduce((s,c,_,a)=>s+c/a.length,0))
      }
    }
-   return {view:view==='back'?'rear':view,facing,layers}
+   const panels=(side?[front,rear]:[face]).filter(Boolean)
+     .map(f=>RSBody.map(img,f,{parts,side,facing,line,lum,step:W/prediction.size})).filter(Boolean);
+   return {view:view==='back'?'rear':view,facing,layers,panels}
  }
  // Cache geometry only, never album photos or masks. A new picture in the
  // same slot gets a new digest, so old coordinates cannot cross over.
@@ -239,7 +243,10 @@
      cache.set(key,result)
    }
    const layers=[];
-   for(const layer of result.layers){
+   const source=styles.kit===1?
+     result.layers.filter(l=>l.kind!=='front'&&l.kind!=='rear').concat(result.panels||[]):result.layers;
+   if(source.some(l=>l.body))await RSBody.load();
+   for(const layer of source){
      const {kind}=layer;
      const style=kind==='rim'?styles.rim:kind==='spoiler'?styles.spoiler:styles.kit;
      if(style==null)continue;

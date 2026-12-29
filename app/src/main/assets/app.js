@@ -570,7 +570,7 @@ function render(){
  const fleet=$('.fleet'),selectedProfile=$('.fleet [aria-pressed=true]');
  fleet.scrollLeft=selectedProfile.offsetLeft-fleet.offsetLeft-(fleet.clientWidth-selectedProfile.clientWidth)/2;
  startScene();
- if($('#editor'))Fitting.mount($('#editor'),garage.active,message);
+ if($('#editor'))Fitting.mount($('#editor'),garage.active,message,modelId());
  if(tab===3&&$('#photo'))fit();
  if($('.hero-shot'))enableSwipe();
  if(tab===4){communities();$('#topic').oninput=e=>{topic=e.target.value;communities()}}

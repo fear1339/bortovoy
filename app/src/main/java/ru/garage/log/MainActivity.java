@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private static final Object PHOTO_LOCK = new Object();
     private WebView web;
     private CarVision vision;
+    private CloudEdit cloud;
     private ValueCallback<Uri[]> pending;
     private boolean pickMultiple;
     private final AtomicReference<byte[]> export = new AtomicReference<>();
@@ -208,12 +209,16 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new PhotoStore(),"PhotoStore");
         vision = new CarVision(web);
         web.addJavascriptInterface(vision,"CarVision");
+        cloud = new CloudEdit(this,web);
+        web.addJavascriptInterface(cloud,"CloudEdit");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
                 if (!APP_PAGE.equals(url)) {
                     w.removeJavascriptInterface("GarageStore");
                     w.removeJavascriptInterface("PhotoStore");
                     w.removeJavascriptInterface("CarVision");
+                    w.removeJavascriptInterface("CloudEdit");
+                    cloud.close();
                     w.stopLoading();
                 }
             }
@@ -234,8 +239,8 @@ public final class MainActivity extends Activity {
                         if (path.matches("vin/[A-HJ-NPR-Z0-9]{17}"))
                             return decode(path.substring(4));
                         if ("release".equals(path) && "GET".equals(r.getMethod())) return release();
-                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer|editor|part-art|autofit)\\.js|(style|updates|editor)\\.css"
-                                + "|(garage|parts|(polo|kia)(-(stock|gt|rs|cabin))?)\\.png|(polo|kia)\\.jpg")) {
+                        if (path.matches("index\\.html|(app|updates|three\\.min|models|cabin|viewer|editor|part-art|autofit|body|cloud)\\.js|(style|updates|editor)\\.css"
+                                + "|(garage|parts|rs-body|(polo|kia)(-(stock|gt|rs|cabin))?)\\.png|(polo|kia)\\.jpg")) {
                             String mime = path.endsWith("jpg") ? "image/jpeg" : path.endsWith("png") ? "image/png" :
                                 path.endsWith("js") ? "application/javascript" :
                                 path.endsWith("css") ? "text/css" : "text/html";
@@ -394,6 +399,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (pending!=null) pending.onReceiveValue(null);
         vision.close();
+        cloud.close();
         web.destroy();
         super.onDestroy();
     }
